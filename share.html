@@ -71,7 +71,10 @@ function buildFlex(card, link) {
 }
 
 (async () => {
-  const params = new URLSearchParams(location.search);
+  // LINE 打開 LIFF 網址時，第一次會把參數包在 liff.state 裡（例如 liff.state=?job=xxx），要先拆出來。
+  let params = new URLSearchParams(location.search);
+  const state = params.get('liff.state');
+  if (!params.get('job') && state) params = new URLSearchParams(state.replace(/^[^?]*\?/, ''));
   const id = (params.get('job') || '').slice(0, 200), line = params.get('line') || '';
   if (!id) return say('找不到要分享的職缺，請回到職缺頁再按一次分享。');
   const link = jobLink(id, line);
