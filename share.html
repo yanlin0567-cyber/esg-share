@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分享職缺｜職缺易搜Good</title>
+<style>
+  body { margin: 0; font-family: "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; background: #fdf6f9; color: #383039; }
+  main { max-width: 420px; margin: 0 auto; padding: 24px 16px; text-align: center; }
+  h1 { font-size: 20px; color: #a72b60; margin: 8px 0 16px; }
+  #status { font-size: 15px; line-height: 1.7; color: #655c64; min-height: 52px; }
+  button { width: 100%; min-height: 48px; border: 0; border-radius: 10px; background: #06C755; color: #fff; font-size: 16px; font-weight: 700; margin-top: 12px; cursor: pointer; }
+  button[hidden] { display: none; }
+  .ghost { background: #fff; color: #a72b60; border: 1px solid #e8c3d3; }
+</style>
+</head>
+<body>
+<main>
+  <h1>分享職缺給 LINE 好友</h1>
+  <p id="status">正在準備職缺卡片…</p>
+  <button id="share" hidden>選擇要分享的好友或群組</button>
+  <button id="open" class="ghost" hidden>直接看這個職缺</button>
+</main>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+// 職缺易搜Good：LINE 可點擊職缺卡片（LIFF 分享頁）
+// 這一頁只放公開資訊，沒有任何密碼或金鑰。LIFF_ID 由 LINE Developers 建立 LIFF 後取得。
+const LIFF_ID = '2012398801-YO8BczJj';
+const SITE_URL = 'https://script.google.com/macros/s/AKfycbyKfIi95x7bBQlGAnfPNq8VR0_osPPghSfRQgn5jxpXdw-PvUtCWIdnV0olSEnfMTXygQ/exec';
+const status = document.getElementById('status'), shareButton = document.getElementById('share'), openButton = document.getElementById('open');
+const say = text => { status.textContent = text; };
+
+function jobLink(id, line) {
+  const url = new URL(SITE_URL);
+  url.searchParams.set('job', id);
+  if (/^@[A-Za-z0-9._-]+$/.test(line || '')) url.searchParams.set('line', line);
+  return url.href;
+}
+
+// 票券卡樣式（與網站分享圖卡一致）；整張卡片和底部按鈕都可以點，點了打開職缺。
+function buildFlex(card, link) {
+  const cell = (label, value, accent) => ({
+    type: 'box', layout: 'vertical', flex: 1, contents: [
+      { type: 'text', text: label, size: 'xs', color: '#888780' },
+      { type: 'text', text: String(value || '—'), size: accent ? 'lg' : 'md', weight: 'bold', color: accent ? '#D4537E' : '#202124', wrap: true }
+    ]
+  });
+  const headerContents = [];
+  if (card.image) headerContents.push({ type: 'box', layout: 'vertical', width: '64px', height: '64px', cornerRadius: '12px', backgroundColor: '#ffffff', contents: [{ type: 'image', url: card.image, size: 'full', aspectMode: 'cover', aspectRatio: '1:1' }] });
+  headerContents.push({ type: 'box', layout: 'vertical', flex: 1, justifyContent: 'center', contents: [
+    { type: 'text', text: card.title, weight: 'bold', size: 'md', color: '#4B1528', wrap: true, maxLines: 2 },
+    { type: 'text', text: [card.location, card.industry].filter(Boolean).join('・') || ' ', size: 'xs', color: '#993556', margin: 'sm' }
+  ] });
+  return {
+    type: 'flex',
+    altText: '職缺：' + card.title,
+    contents: {
+      type: 'bubble', size: 'kilo',
+      action: { type: 'uri', label: '看職缺', uri: link },
+      styles: { header: { backgroundColor: '#FBEAF0' } },
+      header: { type: 'box', layout: 'horizontal', spacing: 'md', paddingAll: '14px', contents: headerContents },
+      body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '14px', contents: [
+        { type: 'box', layout: 'horizontal', contents: [cell(card.salary.label, card.salary.value, true), cell('休假', card.vacation)] },
+        { type: 'box', layout: 'horizontal', contents: [cell('住宿', card.dorm), cell('供餐', card.meal)] }
+      ] },
+      footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [
+        { type: 'button', style: 'primary', color: '#D4537E', height: 'sm', action: { type: 'uri', label: '職缺易搜Good　看詳細', uri: link } }
+      ] }
+    }
+  };
+}
+
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const id = (params.get('job') || '').slice(0, 200), line = params.get('line') || '';
+  if (!id) return say('找不到要分享的職缺，請回到職缺頁再按一次分享。');
+  const link = jobLink(id, line);
+  openButton.hidden = false;
+  openButton.onclick = () => { location.href = link; };
+  if (!LIFF_ID) return say('LINE 卡片分享尚未設定完成。');
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    const reply = await fetch(SITE_URL + '?shareCard=' + encodeURIComponent(id)).then(r => r.json());
+    if (!reply || !reply.ok) return say(reply && reply.reason === 'closed' ? '這個職缺目前已徵到或已關閉，暫時不能分享。' : '職缺資料暫時讀不到，請稍後再試。');
+    const message = buildFlex(reply.card, link);
+    if (!liff.isApiAvailable('shareTargetPicker')) return say('這個 LINE 版本不支援分享卡片，請更新 LINE 或改用網站的「下載圖卡」。');
+    say('職缺卡片準備好了：' + reply.card.title);
+    shareButton.hidden = false;
+    shareButton.onclick = async () => {
+      try {
+        const result = await liff.shareTargetPicker([message], { isMultiple: true });
+        if (result) { say('已分享，謝謝你！'); if (liff.isInClient()) setTimeout(() => liff.closeWindow(), 1200); }
+        else say('沒有選擇對象，可以再按一次。');
+      } catch (error) { say('分享失敗：' + (error && error.message ? error.message : '請稍後再試')); }
+    };
+  } catch (error) {
+    say('LINE 連線失敗，請稍後再試。');
+  }
+})();
+</script>
+</body>
+</html>
