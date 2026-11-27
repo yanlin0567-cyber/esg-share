@@ -88,15 +88,17 @@ function buildFlex(card, link) {
     if (!reply || !reply.ok) return say(reply && reply.reason === 'closed' ? '這個職缺目前已徵到或已關閉，暫時不能分享。' : '職缺資料暫時讀不到，請稍後再試。');
     const message = buildFlex(reply.card, link);
     if (!liff.isApiAvailable('shareTargetPicker')) return say('這個 LINE 版本不支援分享卡片，請更新 LINE 或改用網站的「下載圖卡」。');
-    say('職缺卡片準備好了：' + reply.card.title);
-    shareButton.hidden = false;
-    shareButton.onclick = async () => {
+    const share = async () => {
       try {
         const result = await liff.shareTargetPicker([message], { isMultiple: true });
-        if (result) { say('已分享，謝謝你！'); if (liff.isInClient()) setTimeout(() => liff.closeWindow(), 1200); }
-        else say('沒有選擇對象，可以再按一次。');
-      } catch (error) { say('分享失敗：' + (error && error.message ? error.message : '請稍後再試')); }
+        if (result) { say('已分享，謝謝你！'); shareButton.hidden = true; if (liff.isInClient()) setTimeout(() => liff.closeWindow(), 1200); }
+        else { say('沒有選擇對象，可以再按一次。'); shareButton.hidden = false; }
+      } catch (error) { say('分享失敗：' + (error && error.message ? error.message : '請稍後再試')); shareButton.hidden = false; }
     };
+    shareButton.onclick = share;
+    // 準備好就直接打開「選擇好友或群組」；取消或失敗時才顯示按鈕讓使用者再按一次。
+    say('正在打開分享畫面：' + reply.card.title);
+    share();
   } catch (error) {
     say('LINE 連線失敗，請稍後再試。');
   }
