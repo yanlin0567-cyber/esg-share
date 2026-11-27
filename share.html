@@ -5,19 +5,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>分享職缺｜職缺易搜Good</title>
 <style>
+  html, body { height: 100%; }
   body { margin: 0; font-family: "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; background: #fdf6f9; color: #383039; }
-  main { max-width: 420px; margin: 0 auto; padding: 24px 16px; text-align: center; }
-  h1 { font-size: 20px; color: #a72b60; margin: 8px 0 16px; }
-  #status { font-size: 15px; line-height: 1.7; color: #655c64; min-height: 52px; }
-  button { width: 100%; min-height: 48px; border: 0; border-radius: 10px; background: #06C755; color: #fff; font-size: 16px; font-weight: 700; margin-top: 12px; cursor: pointer; }
+  main { max-width: 420px; min-height: 100%; margin: 0 auto; padding: 0 20px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .brand { font-size: 26px; font-weight: 800; color: #D4537E; letter-spacing: 1px; }
+  .brand small { display: block; font-size: 13px; font-weight: 600; color: #993556; margin-top: 4px; letter-spacing: 0; }
+  .spinner { width: 34px; height: 34px; margin: 28px auto 16px; border: 3px solid #f4c0d1; border-top-color: #D4537E; border-radius: 50%; animation: spin .8s linear infinite; }
+  .spinner[hidden] { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #status { font-size: 15px; line-height: 1.7; color: #655c64; min-height: 26px; margin: 0; }
+  button { width: 100%; min-height: 48px; border: 0; border-radius: 10px; background: #06C755; color: #fff; font-size: 16px; font-weight: 700; margin-top: 14px; cursor: pointer; }
   button[hidden] { display: none; }
   .ghost { background: #fff; color: #a72b60; border: 1px solid #e8c3d3; }
 </style>
 </head>
 <body>
 <main>
-  <h1>分享職缺給 LINE 好友</h1>
-  <p id="status">正在準備職缺卡片…</p>
+  <div class="brand">職缺易搜Good<small>找工作 一搜就Good</small></div>
+  <div class="spinner" id="spinner"></div>
+  <p id="status">正在打開分享…</p>
   <button id="share" hidden>選擇要分享的好友或群組</button>
   <button id="open" class="ghost" hidden>直接看這個職缺</button>
 </main>
@@ -28,7 +34,9 @@
 const LIFF_ID = '2012398801-YO8BczJj';
 const SITE_URL = 'https://script.google.com/macros/s/AKfycbyKfIi95x7bBQlGAnfPNq8VR0_osPPghSfRQgn5jxpXdw-PvUtCWIdnV0olSEnfMTXygQ/exec';
 const status = document.getElementById('status'), shareButton = document.getElementById('share'), openButton = document.getElementById('open');
-const say = text => { status.textContent = text; };
+const spinner = document.getElementById('spinner');
+// 轉跳、讀資料的過程都只顯示同一個載入畫面；只有完成、取消或出錯時才換文字並停下轉圈。
+const say = text => { status.textContent = text; spinner.hidden = true; if (openButton.onclick) openButton.hidden = false; };
 
 function jobLink(id, line) {
   const url = new URL(SITE_URL);
@@ -78,7 +86,6 @@ function buildFlex(card, link) {
   const id = (params.get('job') || '').slice(0, 200), line = params.get('line') || '';
   if (!id) return say('找不到要分享的職缺，請回到職缺頁再按一次分享。');
   const link = jobLink(id, line);
-  openButton.hidden = false;
   openButton.onclick = () => { location.href = link; };
   if (!LIFF_ID) return say('LINE 卡片分享尚未設定完成。');
   try {
@@ -87,17 +94,16 @@ function buildFlex(card, link) {
     const reply = await fetch(SITE_URL + '?shareCard=' + encodeURIComponent(id)).then(r => r.json());
     if (!reply || !reply.ok) return say(reply && reply.reason === 'closed' ? '這個職缺目前已徵到或已關閉，暫時不能分享。' : '職缺資料暫時讀不到，請稍後再試。');
     const message = buildFlex(reply.card, link);
-    if (!liff.isApiAvailable('shareTargetPicker')) return say('這個 LINE 版本不支援分享卡片，請更新 LINE 或改用網站的「下載圖卡」。');
+    if (!liff.isApiAvailable('shareTargetPicker')) return say('這個 LINE 版本不支援分享卡片，請更新 LINE 後再試。');
     const share = async () => {
       try {
         const result = await liff.shareTargetPicker([message], { isMultiple: true });
-        if (result) { say('已分享，謝謝你！'); shareButton.hidden = true; if (liff.isInClient()) setTimeout(() => liff.closeWindow(), 1200); }
+        if (result) { say('已分享，謝謝你！'); shareButton.hidden = true; openButton.hidden = true; if (liff.isInClient()) setTimeout(() => liff.closeWindow(), 1200); }
         else { say('沒有選擇對象，可以再按一次。'); shareButton.hidden = false; }
       } catch (error) { say('分享失敗：' + (error && error.message ? error.message : '請稍後再試')); shareButton.hidden = false; }
     };
     shareButton.onclick = share;
     // 準備好就直接打開「選擇好友或群組」；取消或失敗時才顯示按鈕讓使用者再按一次。
-    say('正在打開分享畫面：' + reply.card.title);
     share();
   } catch (error) {
     say('LINE 連線失敗，請稍後再試。');
